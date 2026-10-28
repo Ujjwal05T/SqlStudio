@@ -20,7 +20,6 @@ public partial class MainWindow : Window
         };
         Closing += OnWindowClosing;
         AddHandler(KeyDownEvent, OnWindowShortcut);
-        BuildBackupRestoreMenu();
         if (OperatingSystem.IsWindows())
             WatchPopupsToBlurBackground();
 
@@ -79,23 +78,6 @@ public partial class MainWindow : Window
             if (TryGetPlatformHandle() is { } handle && handle.HandleDescriptor == "NSWindow")
                 MacTrafficLights.TryPlace(handle.Handle, titleBarHeight: 40, left: 16);
         }, Avalonia.Threading.DispatcherPriority.Render);
-    }
-
-    // Backup and Restore share one sidebar button; each item is enabled only when the selected node allows it.
-    void BuildBackupRestoreMenu()
-    {
-        var backup = new MenuItem { Header = "Back up database…" };
-        backup.Click += OnNodeBackup;
-        var restore = new MenuItem { Header = "Restore database…" };
-        restore.Click += OnNodeRestore;
-        var flyout = new MenuFlyout { Placement = PlacementMode.RightEdgeAlignedBottom, ItemsSource = new[] { backup, restore } };
-        flyout.Opening += (_, _) =>
-        {
-            var node = (DataContext as MainViewModel)?.SelectedNode;
-            backup.IsEnabled = node?.CanBackup == true;
-            restore.IsEnabled = node?.CanRestore == true;
-        };
-        BackupRestoreButton.Flyout = flyout;
     }
 
     async void OnRefreshSelected(object? sender, RoutedEventArgs e)

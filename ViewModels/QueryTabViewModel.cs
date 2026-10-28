@@ -76,6 +76,23 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
     public event Action<HistoryEntry>? Executed;
 
     public ObservableCollection<string> Databases { get; } = [];
+
+    /// <summary>The databases matching <see cref="DatabaseFilter"/>, shown in the dropdown's list.</summary>
+    public ObservableCollection<string> FilteredDatabases { get; } = [];
+
+    [ObservableProperty]
+    public partial string DatabaseFilter { get; set; } = "";
+
+    partial void OnDatabaseFilterChanged(string value) => RefreshFilteredDatabases();
+
+    void RefreshFilteredDatabases()
+    {
+        var filter = DatabaseFilter?.Trim() ?? "";
+        FilteredDatabases.Clear();
+        foreach (var name in Databases)
+            if (filter.Length == 0 || name.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                FilteredDatabases.Add(name);
+    }
     public ObservableCollection<ResultPanelViewModel> Panels { get; }
 
     /// <summary>Set by the view: returns the selected text, or the whole script when nothing is selected.</summary>
@@ -245,6 +262,7 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
         foreach (var name in names)
             if (_profile.Managed is not { } managed || managed.CanUse(name))
                 Databases.Add(name);
+        RefreshFilteredDatabases();
         _syncingDatabase = true;
         try
         {
@@ -362,6 +380,11 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
                 _metadata.Schema.Invalidate(SelectedDatabase);
             if (summary.Cancelled)
                 _messages.Add("Query cancelled.", true);
+            // A statement with no grid and no message (CREATE, USE, SET...) would leave the empty "Results appear here" placeholder.
+            else if (summary.Errors == 0 && _messages.IsEmpty && Panels.Count == 1)
+                _messages.Add("Commands completed successfully.", false);
+            if (!summary.Cancelled)
+                _messages.Add($"Completion time: {DateTimeOffset.Now:O}", false);
             if (planMode != PlanMode.Estimated && !_profile.IsManaged) // company runs are never remembered
                 // an estimate runs nothing, so it is not a run worth remembering
                 Executed?.Invoke(new HistoryEntry(

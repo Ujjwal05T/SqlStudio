@@ -35,6 +35,13 @@
             <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
         </Style>
         <Style Selector="TextBlock.error"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></Style>
+        <!-- Highlighted text follows the theme everywhere, not Fluent's default blue -->
+        <Style Selector="TextBox">
+            <Setter Property="SelectionBrush" Value="{DynamicResource TextSelectionBrush}" />
+        </Style>
+        <Style Selector="SelectableTextBlock">
+            <Setter Property="SelectionBrush" Value="{DynamicResource TextSelectionBrush}" />
+        </Style>
         <Style Selector="SelectableTextBlock.error"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></Style>
 
         <!-- Buttons -->
@@ -258,6 +265,39 @@
         <Style Selector=":is(ListBox)#PART_ListBox ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, :is(ListBox)#PART_ListBox ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, :is(ListBox)#PART_ListBox ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter, :is(ListBox)#PART_ListBox ListBoxItem:selected:focus:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBg}" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <!-- Database picker list: same rows and hover/selected tone as the sidebar tree and other lists -->
+        <Style Selector="ListBox.dbpick ListBoxItem">
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="ListBox.dbpick ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBg}" />
+        </Style>
+        <Style Selector="ListBox.dbpick ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.dbpick ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.dbpick ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter, ListBox.dbpick ListBoxItem:selected:focus:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBg}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <!-- Scrollbars stay slim: Fluent's expanded state (pointer over or pressed) fattens the thumb, fills the track grey and
+             shows arrow buttons. Keep the thin thumb, a clear track and no arrows in every state. -->
+        <Style Selector="ScrollBar /template/ RepeatButton#PART_LineUpButton, ScrollBar /template/ RepeatButton#PART_LineDownButton">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="ScrollBar[IsExpanded=true] /template/ Grid#Root">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ScrollBar[IsExpanded=true] /template/ Rectangle#TrackRect">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="ScrollBar:vertical[IsExpanded=true] /template/ Thumb">
+            <Setter Property="RenderTransform" Value="{DynamicResource VerticalSmallScrollThumbScaleTransform}" />
+        </Style>
+        <Style Selector="ScrollBar:horizontal[IsExpanded=true] /template/ Thumb">
+            <Setter Property="RenderTransform" Value="{DynamicResource HorizontalSmallScrollThumbScaleTransform}" />
         </Style>
 
         <!-- Results grid -->

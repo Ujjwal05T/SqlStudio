@@ -11,7 +11,7 @@
 
   <!-- Address of the company backend baked into this build. Release builds pass -p:CompanyBackendUrl=...; the default is the local API. -->
   <PropertyGroup>
-    <CompanyBackendUrl Condition="'$(CompanyBackendUrl)' == ''">http://localhost:5188</CompanyBackendUrl>
+    <CompanyBackendUrl Condition="'$(CompanyBackendUrl)' == ''">https://sql-api.indusanalytics.co.in</CompanyBackendUrl>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="CompanyBackendUrl" Value="$(CompanyBackendUrl)" />

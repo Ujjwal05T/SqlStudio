@@ -125,7 +125,20 @@ public static class QueryExecutor
         SqlConnection connection, SqlBatch batch, IQuerySink sink, int rowLimit, bool plans, CancellationToken ct)
     {
         await using var command = new SqlCommand(batch.Text, connection) { CommandTimeout = 0 };
+        // One line per statement, like SSMS. -1 means the statement reports no count (DDL, or SET NOCOUNT ON).
+        command.StatementCompleted += (_, e) =>
+        {
+            if (e.RecordCount >= 0)
+                sink.Message($"({e.RecordCount} row{(e.RecordCount == 1 ? "" : "s")} affected)", false);
+        };
         await using var reader = await command.ExecuteReaderAsync(ct);
+        return await ReadResultsAsync(command, reader, batch, sink, rowLimit, plans, ct);
+    }
+
+    static async Task<int> ReadResultsAsync(
+        SqlCommand command, SqlDataReader reader, SqlBatch batch, IQuerySink sink, int rowLimit, bool plans, CancellationToken ct)
+    {
+        var connection = command.Connection!;
         var count = 0;
 
         do
@@ -177,9 +190,6 @@ public static class QueryExecutor
                 return count;
             }
         } while (await reader.NextResultAsync(ct));
-
-        if (reader.RecordsAffected >= 0)
-            sink.Message($"({reader.RecordsAffected} row{(reader.RecordsAffected == 1 ? "" : "s")} affected)", false);
 
         return count;
     }

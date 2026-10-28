@@ -8,7 +8,7 @@
         <TextBox Text="{Binding Email}" PlaceholderText="Company email" AutomationProperties.Name="Company email" />
         <TextBox Text="{Binding Password}" PasswordChar="•" PlaceholderText="Password" AutomationProperties.Name="Company password" />
         <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Classes="muted error" TextWrapping="Wrap" />
-        <Button Classes="primary" Content="Sign in to Company" HorizontalAlignment="Left" Command="{Binding SignInCommand}"
+        <Button x:Name="SignInButton" Classes="primary" Content="Sign in to Company" HorizontalAlignment="Left" Command="{Binding SignInCommand}"
                 AutomationProperties.Name="Sign in to Company" />
         <TextBlock Text="{x:Static svc:Platform.CompanySignInNoteText}" Classes="muted" TextWrapping="Wrap" />
         <TextBlock Text="{x:Static svc:DirectConnectionGate.SignInNote}" Classes="muted" TextWrapping="Wrap" />

@@ -332,6 +332,39 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial QueryTabViewModel? SelectedTab { get; set; }
 
+    partial void OnSelectedTabChanged(QueryTabViewModel? value) => SyncSidebarToTab(value);
+
+    /// <summary>
+    /// Makes the sidebar's selected node the database the active tab is using, so Backup, Restore, ER diagram, Compare and the like
+    /// act on the database picked in the tab's dropdown instead of asking again. Does nothing when that database's row is not loaded.
+    /// </summary>
+    void SyncSidebarToTab(QueryTabViewModel? tab)
+    {
+        if (tab?.SelectedDatabase is not { } database)
+            return;
+        var company = CompanyServers.FirstOrDefault(n => n.Profile.Id == tab.ProfileId);
+        var server = company ?? Servers.FirstOrDefault(n => n.Profile.Id == tab.ProfileId);
+        var node = server is null ? null : FindDatabaseNode(server, database);
+        if (node is null)
+            return;
+        if (company is not null)
+            SelectedCompanyNode = node;
+        else
+            SelectedUserNode = node;
+    }
+
+    static ExplorerNode? FindDatabaseNode(ExplorerNode parent, string database)
+    {
+        foreach (var child in parent.Children)
+        {
+            if (child.Kind == NodeKind.Database && string.Equals(child.Database, database, StringComparison.OrdinalIgnoreCase))
+                return child;
+            if (child.Kind == NodeKind.SystemGroup && FindDatabaseNode(child, database) is { } nested)
+                return nested;
+        }
+        return null;
+    }
+
     public void SaveProfile(ConnectionProfile profile, string? password)
     {
         if (IsManagedId(profile))
@@ -397,6 +430,8 @@ public partial class MainViewModel : ViewModelBase
         {
             if (e.PropertyName == nameof(QueryTabViewModel.Status))
                 RefreshConnection(tab.ProfileId); // the server row's connected dot follows its tabs too
+            if (e.PropertyName == nameof(QueryTabViewModel.SelectedDatabase) && ReferenceEquals(tab, SelectedTab))
+                SyncSidebarToTab(tab);
         };
         tab.CloseRequested += CloseTab;
         if (!IsManagedId(profile))
