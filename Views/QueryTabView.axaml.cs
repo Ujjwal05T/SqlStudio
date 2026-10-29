@@ -5,18 +5,15 @@ using Avalonia.Input;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using AvaloniaEdit.CodeCompletion;
-using AvaloniaEdit.TextMate;
 using SqlStudio.Services;
 using SqlStudio.Services.Completion;
 using SqlStudio.ViewModels;
-using TextMateSharp.Grammars;
 
 namespace SqlStudio.Views;
 
 public partial class QueryTabView : UserControl
 {
-    readonly RegistryOptions _registry = new(ThemeName.DarkPlus);
-    readonly TextMate.Installation _textMate;
+    readonly SqlColorizer _colorizer;
 
     // Arrow keys only move the highlight in the database list; a click on a row or Enter picks it.
     void OnDatabaseTapped(object? sender, TappedEventArgs e)
@@ -132,13 +129,13 @@ public partial class QueryTabView : UserControl
         Editor.TextArea.Caret.PositionChanged += (_, _) =>
             CaretText.Text = $"Ln {Editor.TextArea.Caret.Line}, Col {Editor.TextArea.Caret.Column}";
 
-        _textMate = Editor.InstallTextMate(_registry);
-        _textMate.SetGrammar(_registry.GetScopeByLanguageId(_registry.GetLanguageByExtension(".sql").Id));
+        _colorizer = new SqlColorizer(Editor.Document);
+        Editor.TextArea.TextView.LineTransformers.Add(_colorizer);
         ApplyEditorTheme();
         AddGutterSpacing();
         ActualThemeVariantChanged += (_, _) => ApplyEditorTheme();
 
-        Editor.TextChanged += (_, _) => { UpdateHint(); UpdateHighlighting(); };
+        Editor.TextChanged += (_, _) => UpdateHint();
         Editor.TextArea.TextEntered += OnTextEntered;
         BuildSnippetsMenu();
         BuildPlanMenu();
@@ -194,14 +191,17 @@ public partial class QueryTabView : UserControl
     {
         // Text, selection, operators and syntax colours are all built from the chosen palette (see EditorTheme).
         var palette = ThemeService.Current;
-        _textMate.SetTheme(EditorTheme.Load(palette));
         var colors = EditorTheme.For(palette);
+        _colorizer.SetColors(colors);
+        Editor.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(colors.Foreground));
         var area = Editor.TextArea;
         area.SelectionBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(colors.Selection));
+        Editor.LineNumbersForeground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(colors.LineNumber));
         area.SelectionForeground = null;     // keep each token's own colour inside the selection
         area.SelectionBorder = null;
         area.Caret.CaretBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(colors.Foreground));
-        Editor.Background = Avalonia.Media.Brushes.Transparent; // TextMate paints its own background; let the card show through
+        Editor.Background = Avalonia.Media.Brushes.Transparent; // the card behind the editor supplies the background
+        Editor.TextArea.TextView.Redraw();
     }
 
     /// <summary>Breathing room on both sides of the line-number divider, so digits and code do not touch it.</summary>
@@ -281,23 +281,6 @@ public partial class QueryTabView : UserControl
     {
         if (inserted.EndsWith('.'))
             Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = ShowCompletionAsync(manual: false));
-    }
-
-    // TextMate colours text on the UI thread, and its cost explodes on very long lines (minified SQL, pasted result dumps), which
-    // froze the window long enough for Windows to call the app "not responding". Such text is shown plain instead.
-    const int MaxHighlightLineLength = 2000;
-    const int MaxHighlightLength = 400_000;
-    bool _highlighting = true;
-
-    void UpdateHighlighting()
-    {
-        var doc = Editor.Document;
-        var plain = doc.TextLength > MaxHighlightLength
-            || (doc.TextLength > MaxHighlightLineLength && doc.Lines.Any(l => l.Length > MaxHighlightLineLength));
-        if (plain == !_highlighting)
-            return;
-        _highlighting = !plain;
-        _textMate.SetGrammar(plain ? null : _registry.GetScopeByLanguageId(_registry.GetLanguageByExtension(".sql").Id));
     }
 
     void UpdateHint() => EmptyHint.IsVisible = Editor.Document.TextLength == 0;

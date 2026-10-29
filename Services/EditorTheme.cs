@@ -1,8 +1,5 @@
 using System.Globalization;
-using System.Text;
 using SqlStudio.Models;
-using TextMateSharp.Internal.Themes.Reader;
-using TextMateSharp.Themes;
 
 namespace SqlStudio.Services;
 
@@ -18,7 +15,26 @@ public sealed record EditorColors(
     string Number,
     string Function,
     string Type,
-    string Variable);
+    string Variable,
+    string? Operator = null,        // null: operators use the plain text colour
+    string? SystemObject = null,    // sys.objects, sysobjects; null: the Type colour
+    string? StoredProcedure = null) // sp_help, xp_cmdshell; null: the Variable colour
+{
+    /// <summary>The colour of one kind of text.</summary>
+    public string For(SqlToken token) => token switch
+    {
+        SqlToken.Keyword => Keyword,
+        SqlToken.DataType => Type,
+        SqlToken.String => String,
+        SqlToken.Comment => Comment,
+        SqlToken.SystemFunction => Function,
+        SqlToken.SystemObject => SystemObject ?? Type,
+        SqlToken.StoredProcedure => StoredProcedure ?? Variable,
+        SqlToken.Operator => Operator ?? Foreground,
+        SqlToken.Variable => Variable,
+        _ => Number,
+    };
+}
 
 /// <summary>
 /// Builds the editor's colour scheme from the app palette, so the selection, text, operators (the * in SELECT *) and syntax
@@ -33,6 +49,8 @@ public static class EditorTheme
 
     public static EditorColors For(ThemePalette p)
     {
+        if (p.Editor is not null)
+            return p.Editor;
         lock (Cache)
         {
             if (!Cache.TryGetValue(p.Id, out var colors))
@@ -87,44 +105,6 @@ public static class EditorTheme
         for (var i = 0; i < 60 && backgrounds.Any(bg => Contrast.Ratio(c.ToHex(), bg) < min); i++)
             c = c with { L = Math.Clamp(c.L + (dark ? 0.01 : -0.01), 0, 1) };
         return c.ToHex();
-    }
-
-    /// <summary>The scheme as a VS Code style theme, which is what TextMate reads.</summary>
-    public static string Json(ThemePalette p)
-    {
-        var c = For(p);
-        var sb = new StringBuilder();
-        sb.Append("{\"name\":\"").Append(p.Id).Append("\",\"type\":\"").Append(p.IsDark ? "dark" : "light").Append("\",");
-        sb.Append("\"colors\":{");
-        sb.Append($"\"editor.background\":\"{c.Background}\",\"editor.foreground\":\"{c.Foreground}\",");
-        sb.Append($"\"editor.selectionBackground\":\"{c.Selection}\",\"editorLineNumber.foreground\":\"{c.LineNumber}\"");
-        sb.Append("},\"tokenColors\":[");
-        sb.Append($"{{\"settings\":{{\"foreground\":\"{c.Foreground}\",\"background\":\"{c.Background}\"}}}}");
-        Token(sb, c.Foreground, null, "keyword.operator", "punctuation", "meta.brace", "keyword.operator.star", "keyword.operator.wildcard", "keyword.operator.comparison", "keyword.operator.assignment", "keyword.operator.arithmetic");
-        Token(sb, c.Comment, "italic", "comment", "punctuation.definition.comment");
-        Token(sb, c.Keyword, null, "keyword", "keyword.other", "storage.modifier", "constant.language", "keyword.control");
-        Token(sb, c.String, null, "string", "string.quoted", "punctuation.definition.string");
-        Token(sb, c.Number, null, "constant.numeric", "constant.character", "constant.other");
-        Token(sb, c.Function, null, "support.function", "entity.name.function", "meta.function-call");
-        Token(sb, c.Type, null, "storage.type", "support.type", "entity.name.type", "support.class", "entity.name.class");
-        Token(sb, c.Variable, null, "variable", "variable.other", "variable.parameter", "entity.name.tag");
-        sb.Append("]}");
-        return sb.ToString();
-    }
-
-    static void Token(StringBuilder sb, string color, string? style, params string[] scopes)
-    {
-        sb.Append(",{\"scope\":[").Append(string.Join(",", scopes.Select(s => $"\"{s}\"")));
-        sb.Append($"],\"settings\":{{\"foreground\":\"{color}\"");
-        if (style is not null)
-            sb.Append($",\"fontStyle\":\"{style}\"");
-        sb.Append("}}");
-    }
-
-    public static IRawTheme Load(ThemePalette p)
-    {
-        using var reader = new StreamReader(new MemoryStream(Encoding.UTF8.GetBytes(Json(p))));
-        return ThemeReader.ReadThemeSync(reader);
     }
 
     static string Mix(string a, string b, double t)
