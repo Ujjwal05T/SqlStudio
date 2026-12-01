@@ -22,10 +22,10 @@
         <!-- One row template for both the Company and My servers trees. -->
                     
                         <TreeDataTemplate x:Key="NodeTemplate" x:DataType="vm:ExplorerNode" ItemsSource="{Binding Children}">
-                            <!-- Icon, name, host, then a right-hand cluster that always stays visible. The name is capped so a long
+                            <!-- Icon, name, host, then a right-hand cluster that always stays visible. The name takes the flexible column, so it trims when the sidebar is narrow and shows in full when widened, and a long
                                  server name can never push the environment tag (the PROD warning) out of view. -->
                             <Panel>
-                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Background="Transparent" Margin="0,3" IsVisible="{Binding !IsSkeleton}"
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Background="Transparent" Margin="0,3" IsVisible="{Binding !IsSkeleton}"
                                   Opacity="{Binding RowOpacity}" ToolTip.Tip="{Binding LockTip}">
                                 <Grid.ContextMenu>
                                     <ContextMenu>
@@ -46,9 +46,9 @@
                                 <v:Icon Kind="{Binding IconKind}" Opacity="{Binding IconOpacity}" VerticalAlignment="Center" Margin="0,0,8,0"
                                         Stroke="{DynamicResource AccentBrush}" />
                                 <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" Classes.error="{Binding IsError}"
-                                           MaxWidth="140" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                                           HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
                                 <TextBlock Grid.Column="2" Text="{Binding Detail}" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0"
-                                           TextTrimming="CharacterEllipsis" />
+                                           MaxWidth="120" TextTrimming="CharacterEllipsis" />
                                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="8,0,4,0" VerticalAlignment="Center">
                                     <Ellipse Classes="dot ok" Width="8" Height="8" IsVisible="{Binding IsConnected}"
                                              ToolTip.Tip="Connected. Right-click the server to disconnect." />
@@ -194,28 +194,10 @@
                 <!-- Tools that act on the server or database selected in the tree -->
                 <StackPanel DockPanel.Dock="Bottom" Margin="10,8,10,0" Spacing="1">
                     <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,0,6,6" />
-                    <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,7" Click="OnNodeDiagram" IsEnabled="{Binding SelectedNode.CanDiagram, FallbackValue=False}" ToolTip.Tip="Draw the selected database as an ER diagram">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <v:Icon Kind="diagram" Stroke="{DynamicResource AccentBrush}" />
-                            <TextBlock Text="ER Diagram" FontSize="13" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,7" Click="OnNodeDependencies" IsEnabled="{Binding SelectedNode.CanDependencies, FallbackValue=False}" ToolTip.Tip="Show what the selected object depends on">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <v:Icon Kind="plan" Stroke="{DynamicResource AccentBrush}" />
-                            <TextBlock Text="Dependencies" FontSize="13" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
                     <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,7" Click="OnNodeCompare" IsEnabled="{Binding SelectedNode.CanCompare, FallbackValue=False}" ToolTip.Tip="Compare the selected database with another">
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <v:Icon Kind="swap" Stroke="{DynamicResource AccentBrush}" />
                             <TextBlock Text="Schema Compare" FontSize="13" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,7" x:Name="BackupRestoreButton" ToolTip.Tip="Back up or restore the selected database">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <v:Icon Kind="restore" Stroke="{DynamicResource AccentBrush}" />
-                            <TextBlock Text="Backup &amp; Restore" FontSize="13" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -249,7 +231,7 @@
                     </Grid>
                     <TextBlock Classes="muted" Margin="20,4,14,4" TextWrapping="Wrap" Text="No company connections are assigned to you."
                                IsVisible="{Binding HasNoCompanyServers}" />
-                    <TreeView ItemsSource="{Binding CompanyServers}" SelectedItem="{Binding SelectedCompanyNode}" ItemTemplate="{StaticResource NodeTemplate}"
+                    <TreeView ItemsSource="{Binding CompanyServers}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectedItem="{Binding SelectedCompanyNode}" ItemTemplate="{StaticResource NodeTemplate}"
                               IsVisible="{Binding !HasNoCompanyServers}" AutomationProperties.Name="Company servers"
                               Background="Transparent" Margin="6,0" MaxHeight="260" DoubleTapped="OnNodeDoubleTapped">
                         <TreeView.Styles>
@@ -263,7 +245,7 @@
                     <TextBlock Text="My servers" FontWeight="SemiBold" Margin="20,12,0,0" />
                 </StackPanel>
 
-                <TreeView ItemsSource="{Binding Servers}" SelectedItem="{Binding SelectedUserNode}" ItemTemplate="{StaticResource NodeTemplate}"
+                <TreeView ItemsSource="{Binding Servers}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectedItem="{Binding SelectedUserNode}" ItemTemplate="{StaticResource NodeTemplate}"
                           IsVisible="{Binding !HasNoServers}" AutomationProperties.Name="Servers and databases"
                           Background="Transparent" Margin="6,0" DoubleTapped="OnNodeDoubleTapped">
                     <TreeView.Styles>

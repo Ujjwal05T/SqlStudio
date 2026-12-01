@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.TextMate;
 using SqlStudio.Services;
@@ -17,9 +18,117 @@ public partial class QueryTabView : UserControl
     readonly RegistryOptions _registry = new(ThemeName.DarkPlus);
     readonly TextMate.Installation _textMate;
 
+    // Arrow keys only move the highlight in the database list; a click on a row or Enter picks it.
+    void OnDatabaseTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is ListBox list && e.Source is Visual source && source.FindAncestorOfType<ListBoxItem>() is not null)
+            PickDatabase(list);
+    }
+
+    bool _databaseKeysWired;
+
+    /// <summary>
+    /// One handler for the whole dropdown, tunnelled so it runs before the text box or list items use the key up.
+    /// The search box and the list are its only two stops: Tab works like Down and Shift+Tab like Up (wrapping through the search box), and Up and Down move the highlight.
+    /// </summary>
+    void OnDatabasePickerKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (sender is not Panel panel || panel.Children.OfType<TextBox>().FirstOrDefault() is not { } box
+            || panel.Children.OfType<ListBox>().FirstOrDefault() is not { } list)
+            return;
+        var inList = list.IsKeyboardFocusWithin;
+        switch (e.Key)
+        {
+            case Key.Down:
+                e.Handled = true;
+                if (list.ItemCount == 0) break;
+                MoveHighlight(list, inList ? list.SelectedIndex + 1 : Math.Max(list.SelectedIndex, 0));
+                break;
+            case Key.Up:
+                e.Handled = true;
+                if (!inList) break;
+                if (list.SelectedIndex <= 0) { list.SelectedItem = null; box.Focus(); }
+                else MoveHighlight(list, list.SelectedIndex - 1);
+                break;
+            case Key.Tab:
+                e.Handled = true; // never lets focus wander out of the dropdown
+                var back = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+                if (!inList)
+                {
+                    if (!back && list.ItemCount > 0) MoveHighlight(list, 0);
+                }
+                else if (back) // Shift+Tab is Up: off the top of the list goes back to the search box
+                {
+                    if (list.SelectedIndex <= 0) { list.SelectedItem = null; box.Focus(); }
+                    else MoveHighlight(list, list.SelectedIndex - 1);
+                }
+                else if (list.SelectedIndex >= list.ItemCount - 1) // Tab is Down: past the last row wraps to the search box
+                {
+                    list.SelectedItem = null;
+                    box.Focus();
+                }
+                else MoveHighlight(list, list.SelectedIndex + 1);
+                break;
+            case Key.Enter:
+                e.Handled = true; // type to narrow the list, then Enter takes the highlighted match, or the first one
+                if (list.ItemCount == 0) break;
+                if (list.SelectedIndex < 0) list.SelectedIndex = 0;
+                PickDatabase(list);
+                break;
+        }
+    }
+
+    static void MoveHighlight(ListBox list, int index)
+    {
+        index = Math.Clamp(index, 0, list.ItemCount - 1);
+        list.SelectedIndex = index;
+        list.ScrollIntoView(index);
+        // The ListBox itself will not take keyboard focus; its rows do. Without this focus never left the search box.
+        if (list.ContainerFromIndex(index) is Control row)
+            row.Focus();
+    }
+
+    /// <summary>Each time the dropdown opens: start with an empty search and the cursor in the search box.</summary>
+    void OnDatabaseFlyoutOpened(object? sender, EventArgs e)
+    {
+        if (DatabaseButton.Flyout is not Flyout { Content: Panel panel })
+            return;
+        if (!_databaseKeysWired)
+        {
+            _databaseKeysWired = true;
+            panel.AddHandler(KeyDownEvent, OnDatabasePickerKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        }
+        if (DataContext is QueryTabViewModel vm)
+            vm.DatabaseFilter = "";
+        var list = panel.Children.OfType<ListBox>().FirstOrDefault();
+        if (list is not null)
+            list.SelectedItem = null;
+        var box = panel.Children.OfType<TextBox>().FirstOrDefault();
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => box?.Focus());
+    }
+
+    void PickDatabase(ListBox list)
+    {
+        if (list.SelectedItem is not string name)
+            return;
+        if (DataContext is QueryTabViewModel vm)
+            vm.SelectedDatabase = name;
+        DatabaseButton.Flyout?.Hide();
+        Editor.TextArea.Focus(); // back to typing the query
+        // After this event has finished: reset the search and the highlight for the next time the list opens.
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (DataContext is QueryTabViewModel vm2)
+                vm2.DatabaseFilter = "";
+            list.SelectedItem = null;
+        });
+    }
+
     public QueryTabView()
     {
         InitializeComponent();
+        if (DatabaseButton.Flyout is { } databaseFlyout)
+            databaseFlyout.Opened += OnDatabaseFlyoutOpened;
         Editor.TextArea.Caret.PositionChanged += (_, _) =>
             CaretText.Text = $"Ln {Editor.TextArea.Caret.Line}, Col {Editor.TextArea.Caret.Column}";
 

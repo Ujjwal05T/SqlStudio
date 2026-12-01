@@ -46,9 +46,25 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                         <v:Icon Kind="database" Width="15" Height="15" Stroke="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                        <ComboBox ItemsSource="{Binding Databases}" SelectedItem="{Binding SelectedDatabase}"
-                                  MinWidth="200" MaxDropDownHeight="400" AutomationProperties.Name="Database for this query"
-                                  PlaceholderText="Choose a database" />
+                        <Button x:Name="DatabaseButton" MinWidth="200" HorizontalContentAlignment="Stretch"
+                                AutomationProperties.Name="Database for this query">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding SelectedDatabase, FallbackValue='Choose a database', TargetNullValue='Choose a database'}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <v:Icon Grid.Column="1" Kind="chevron-down" Width="12" Height="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </Grid>
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedLeft">
+                                    <StackPanel Width="260" Spacing="6">
+                                        <TextBox Text="{Binding DatabaseFilter, Mode=TwoWay}" PlaceholderText="Search databases"
+                                                 AutomationProperties.Name="Search databases" />
+                                        <ListBox Classes="dbpick" ItemsSource="{Binding FilteredDatabases}"
+                                                 AutomationProperties.Name="Matching databases"
+                                                 MaxHeight="300" Tapped="OnDatabaseTapped" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
                         <Border Classes="env" Classes.dev="{Binding IsDev}" Classes.stage="{Binding IsStaging}"
                                 Classes.prod="{Binding IsProd}" IsVisible="{Binding HasEnv}">
                             <TextBlock Text="{Binding EnvLabel}" />

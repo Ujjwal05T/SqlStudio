@@ -46,6 +46,7 @@ public static class ThemeService
         Brush(d, "DangerBrush", p.Danger);
         Brush(d, "SuccessBrush", p.Success);
         Brush(d, "WarnBrush", p.Warn);
+        Brush(d, "TextSelectionBrush", EditorTheme.For(p).Selection); // same highlight the query editor uses, for every other text control
 
         // The same keys Fluent's own ColorPaletteResources sets, so built-in controls (inputs, menus, combo boxes,
         // scrollbars) pick up the scheme as well.
