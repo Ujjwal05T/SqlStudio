@@ -1,8 +1,23 @@
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 
 namespace SqlStudio.Services;
 
 public enum RowState { Unchanged, Modified, Added, Deleted }
+
+/// <summary>The rows of a result while it is still arriving: a whole chunk is added with one change notification, not one per row.</summary>
+public sealed class GridRowCollection : ObservableCollection<GridRow>
+{
+    public void AddRange(IEnumerable<GridRow> rows)
+    {
+        foreach (var row in rows)
+            Items.Add(row);
+        OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+        OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+        OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+    }
+}
 
 /// <summary>
 /// One row in the result grid. It wraps the row's value array and remembers what was edited, so the grid can show

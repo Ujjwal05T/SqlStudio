@@ -400,6 +400,8 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
         }
         finally
         {
+            _streaming?.EndLoading(); // cancelled or failed half way through a result
+            _streaming = null;
             _cts.Dispose();
             _cts = null;
             IsExecuting = false;
@@ -506,7 +508,30 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
         Panels.Insert(Panels.Count - 1, new PlanViewModel(xml, number == 1 ? "Plan" : $"Plan {number}"));
     });
 
-    void IQuerySink.ResultSetReady(ResultSet set) => Dispatcher.UIThread.Invoke(() =>
+    void IQuerySink.ResultSetReady(ResultSet set) => Dispatcher.UIThread.Invoke(() => AddResultPanel(set));
+
+    ResultSetViewModel? _streaming;
+
+    bool IQuerySink.StreamsRows => true;
+
+    void IQuerySink.ResultSetStarted(ResultSet set) => Dispatcher.UIThread.Invoke(() =>
+    {
+        _streaming = AddResultPanel(set);
+        _streaming.BeginLoading();
+        // Show the grid while it fills; otherwise it stays hidden behind the Messages tab until the run ends.
+        if (set.SetIndex == 0 && Panels.OfType<ResultSetViewModel>().Count() == 1)
+            SelectedPanel = _streaming;
+    });
+
+    void IQuerySink.RowsReady(ResultSet set, IReadOnlyList<object?[]> chunk) => Dispatcher.UIThread.Invoke(() => _streaming?.AppendRows(chunk));
+
+    void IQuerySink.ResultSetCompleted(ResultSet set) => Dispatcher.UIThread.Invoke(() =>
+    {
+        _streaming?.EndLoading();
+        _streaming = null;
+    });
+
+    ResultSetViewModel AddResultPanel(ResultSet set)
     {
         var index = Panels.OfType<ResultSetViewModel>().Count() + 1;
         var panel = new ResultSetViewModel(set, index, new ResultEditContext(_profile, _credentials));
@@ -522,7 +547,8 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
             Panels.Insert(0, all);
         }
         all?.Sets.Add(panel);
-    });
+        return panel;
+    }
 
     public void Dispose()
     {
