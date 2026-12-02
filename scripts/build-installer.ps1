@@ -23,7 +23,7 @@ if (-not ((dotnet --list-sdks 2>$null) -match '^10\.')) { throw ".NET 10 SDK not
 Remove-Item publish, installer-out, SqlStudio-win-x64-portable.zip -Recurse -Force -ErrorAction SilentlyContinue
 
 dotnet publish SqlStudio.csproj -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:PublishReadyToRun=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
   -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
   "-p:CompanyBackendUrl=$BackendUrl" -o publish
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }

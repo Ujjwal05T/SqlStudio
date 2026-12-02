@@ -11,7 +11,7 @@ public sealed class ResultSet
 {
     public required IReadOnlyList<ResultColumn> Columns { get; init; }
     public required List<object?[]> Rows { get; init; }
-    public bool Truncated { get; init; }
+    public bool Truncated { get; set; }
 
     /// <summary>The batch that produced this set, which result of the batch it was (0 = first) and the database it ran in. Used to work out whether it can be edited.</summary>
     public string? SourceSql { get; init; }
@@ -23,6 +23,24 @@ public interface IQuerySink
 {
     void Message(string text, bool isError);
     void ResultSetReady(ResultSet set);
+
+    /// <summary>
+    /// True when the sink wants rows as they arrive: ResultSetStarted (empty Rows), RowsReady for each chunk, then ResultSetCompleted.
+    /// The sink appends the chunks to set.Rows itself, on its own thread. Otherwise ResultSetReady gets the finished set.
+    /// </summary>
+    bool StreamsRows => false;
+
+    void ResultSetStarted(ResultSet set)
+    {
+    }
+
+    void RowsReady(ResultSet set, IReadOnlyList<object?[]> chunk)
+    {
+    }
+
+    void ResultSetCompleted(ResultSet set)
+    {
+    }
 
     /// <summary>An execution plan (ShowPlan XML) came back; only called when the run asked for plans.</summary>
     void PlanReady(string xml)
@@ -39,6 +57,8 @@ public static class QueryExecutor
 {
     public const int DefaultRowLimit = 200_000;
     const int MaxHexBytes = 4096;
+    const int FlushRows = 20_000;
+    static readonly TimeSpan FlushInterval = TimeSpan.FromMilliseconds(150);
 
     public static async Task<ExecutionSummary> ExecuteAsync(
         SqlConnection connection, string script, IQuerySink sink, int rowLimit, CancellationToken ct, PlanMode planMode = PlanMode.None)
@@ -131,15 +151,23 @@ public static class QueryExecutor
             if (e.RecordCount >= 0)
                 sink.Message($"({e.RecordCount} row{(e.RecordCount == 1 ? "" : "s")} affected)", false);
         };
+        // Rows are read synchronously (we are already off the UI thread): an async read per row is several times slower.
+        // That makes the token invisible to the reads, so cancelling it cancels the command instead.
+        using var cancelRegistration = ct.Register(static c => ((SqlCommand)c!).Cancel(), command);
+        var started = Stopwatch.GetTimestamp();
         await using var reader = await command.ExecuteReaderAsync(ct);
-        return await ReadResultsAsync(command, reader, batch, sink, rowLimit, plans, ct);
+        Trace.WriteLine($"[SqlStudio] first result after {Stopwatch.GetElapsedTime(started).TotalMilliseconds:N0} ms (server)");
+        var result = ReadResults(command, reader, batch, sink, rowLimit, plans);
+        Trace.WriteLine($"[SqlStudio] {result.Rows:N0} rows read in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:N0} ms total");
+        return result.Sets;
     }
 
-    static async Task<int> ReadResultsAsync(
-        SqlCommand command, SqlDataReader reader, SqlBatch batch, IQuerySink sink, int rowLimit, bool plans, CancellationToken ct)
+    static (int Sets, long Rows) ReadResults(
+        SqlCommand command, SqlDataReader reader, SqlBatch batch, IQuerySink sink, int rowLimit, bool plans)
     {
         var connection = command.Connection!;
         var count = 0;
+        long totalRows = 0;
 
         do
         {
@@ -148,7 +176,7 @@ public static class QueryExecutor
 
             if (plans && reader.FieldCount == 1 && reader.GetName(0) == PlanColumn)
             {
-                while (await reader.ReadAsync(ct))
+                while (reader.Read())
                     sink.PlanReady(reader.GetValue(0).ToString() ?? "");
                 continue; // a plan is shown in the plan tab, not as a grid
             }
@@ -157,13 +185,24 @@ public static class QueryExecutor
             for (var i = 0; i < columns.Length; i++)
                 columns[i] = new ResultColumn(reader.GetName(i), reader.GetDataTypeName(i));
 
-            var rows = new List<object?[]>();
+            var set = new ResultSet
+            {
+                Columns = columns, Rows = [], SourceSql = batch.Text, SetIndex = count, Database = connection.Database,
+            };
+            var streaming = sink.StreamsRows;
+            if (streaming)
+                sink.ResultSetStarted(set);
+
+            // Streaming: rows collect in a chunk that is handed to the sink; otherwise they go straight into the finished set.
+            var chunk = streaming ? new List<object?[]>() : set.Rows;
+            var shown = 0;
             var truncated = false;
             var buffer = new object?[columns.Length];
+            var lastFlush = Stopwatch.GetTimestamp();
 
-            while (await reader.ReadAsync(ct))
+            while (reader.Read())
             {
-                if (rows.Count >= rowLimit)
+                if (shown >= rowLimit)
                 {
                     truncated = true;
                     command.Cancel(); // stop the server streaming rows we will never show
@@ -174,24 +213,39 @@ public static class QueryExecutor
                 var row = new object?[buffer.Length];
                 for (var i = 0; i < row.Length; i++)
                     row[i] = Normalize(buffer[i]);
-                rows.Add(row);
+                chunk.Add(row);
+                shown++;
+
+                if (streaming && (chunk.Count >= FlushRows || ((shown & 255) == 0 && Stopwatch.GetElapsedTime(lastFlush) >= FlushInterval)))
+                {
+                    sink.RowsReady(set, chunk);
+                    chunk = new List<object?[]>();
+                    lastFlush = Stopwatch.GetTimestamp();
+                }
             }
 
-            sink.ResultSetReady(new ResultSet
+            set.Truncated = truncated;
+            if (streaming)
             {
-                Columns = columns, Rows = rows, Truncated = truncated,
-                SourceSql = batch.Text, SetIndex = count, Database = connection.Database,
-            });
+                if (chunk.Count > 0)
+                    sink.RowsReady(set, chunk);
+                sink.ResultSetCompleted(set);
+            }
+            else
+            {
+                sink.ResultSetReady(set);
+            }
+            totalRows += shown;
             count++;
 
             if (truncated)
             {
                 sink.Message($"Row limit reached: showing the first {rowLimit:N0} rows. Remaining results of this batch were skipped.", true);
-                return count;
+                return (count, totalRows);
             }
-        } while (await reader.NextResultAsync(ct));
+        } while (reader.NextResult());
 
-        return count;
+        return (count, totalRows);
     }
 
     static object? Normalize(object? value) => value switch

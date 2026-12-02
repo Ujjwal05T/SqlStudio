@@ -14,9 +14,9 @@ namespace SqlStudio.Views;
 /// </summary>
 public sealed class GridCellView : Border
 {
-    static readonly Color Edited = Color.Parse("#F5A524");
-    static readonly Color Added = Color.Parse("#27AE60");
-    static readonly Color Deleted = Color.Parse("#E5484D");
+    static readonly IBrush EditedBrush = new SolidColorBrush(Color.Parse("#F5A524"), 0.24);
+    static readonly IBrush AddedBrush = new SolidColorBrush(Color.Parse("#27AE60"), 0.14);
+    static readonly IBrush DeletedBrush = new SolidColorBrush(Color.Parse("#E5484D"), 0.16);
 
     readonly GridRow _row;
     readonly int _column;
@@ -40,7 +40,7 @@ public sealed class GridCellView : Border
         Child = _text;
         BorderThickness = new Thickness(1.5); // always present, so outlining the clicked cell never shifts the text
         BorderBrush = Brushes.Transparent;
-        Refresh();
+        // No Refresh here: the grid attaches every cell straight away, and OnAttachedToVisualTree paints it (with the theme resources in reach).
         ActualThemeVariantChanged += (_, _) => Refresh();
     }
 
@@ -63,6 +63,12 @@ public sealed class GridCellView : Border
 
     void Refresh()
     {
+        RefreshText();
+        RefreshBackground();
+    }
+
+    void RefreshText()
+    {
         var value = _row[_column];
         var unassigned = !_row.IsAssigned(_column);
         var emptyText = !unassigned && value is "";
@@ -76,12 +82,15 @@ public sealed class GridCellView : Border
             _text.Foreground = mutedBrush;
         else
             _text.ClearValue(TextBlock.ForegroundProperty);
+    }
 
+    void RefreshBackground()
+    {
         Background = _row.State switch
         {
-            RowState.Deleted => Tint(Deleted, 0.16),
-            RowState.Added => Tint(Added, 0.14),
-            RowState.Modified when _row.IsChanged(_column) => Tint(Edited, 0.24),
+            RowState.Deleted => DeletedBrush,
+            RowState.Added => AddedBrush,
+            RowState.Modified when _row.IsChanged(_column) => EditedBrush,
             _ => _vm.InBlock(_row, _column) ? BlockTint() : ColumnTint(),
         };
         BorderBrush = Brushes.Transparent; // the selection is shown by the tint alone
@@ -103,7 +112,7 @@ public sealed class GridCellView : Border
     void OnVmChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(ResultSetViewModel.ColumnSelection) or nameof(ResultSetViewModel.RangeVersion))
-            Refresh();
+            RefreshBackground(); // a click or drag only moves the selection; the text stays
     }
 
     static IBrush Tint(Color color, double opacity) => new SolidColorBrush(color, opacity);

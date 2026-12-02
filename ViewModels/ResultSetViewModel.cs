@@ -23,7 +23,7 @@ public sealed record ResultEditContext(ConnectionProfile Profile, ICredentialSto
 public sealed partial class ResultSetViewModel : ResultPanelViewModel
 {
     readonly ResultEditContext? _context;
-    readonly List<GridRow> _all;
+    readonly GridRowCollection _all = new();
     readonly HashSet<GridRow> _dirty = [];
     CancellationTokenSource? _viewCts;
     EditAnalysis? _analysis;
@@ -34,12 +34,37 @@ public sealed partial class ResultSetViewModel : ResultPanelViewModel
         Data = data;
         _context = context;
         _index = index;
-        _all = data.Rows.Select(r => new GridRow(r)).ToList();
+        _all.AddRange(data.Rows.Select(r => new GridRow(r)));
         Rows = _all;
         UpdateTitle();
     }
 
     readonly int _index;
+
+    /// <summary>True while rows are still arriving from the server. Sorting and filtering wait until they have all come.</summary>
+    public bool IsLoading { get; private set; }
+
+    public void BeginLoading() => IsLoading = true;
+
+    /// <summary>Adds a chunk of rows that has just arrived. Called on the UI thread.</summary>
+    public void AppendRows(IReadOnlyList<object?[]> chunk)
+    {
+        Data.Rows.AddRange(chunk);
+        _all.AddRange(chunk.Select(r => new GridRow(r)));
+        UpdateTitle();
+        OnPropertyChanged(nameof(CountText));
+    }
+
+    public void EndLoading()
+    {
+        if (!IsLoading)
+            return;
+        IsLoading = false;
+        UpdateTitle();
+        OnPropertyChanged(nameof(CountText));
+        if (SortColumn >= 0 || FilterText.Trim().Length > 0)
+            _ = RebuildAsync(debounce: false); // asked for while loading
+    }
 
     public ResultSet Data { get; }
 
@@ -106,6 +131,8 @@ public sealed partial class ResultSetViewModel : ResultPanelViewModel
 
     async Task RebuildAsync(bool debounce)
     {
+        if (IsLoading)
+            return; // EndLoading rebuilds with the finished rows
         _viewCts?.Cancel();
         var cts = _viewCts = new CancellationTokenSource();
         var ct = cts.Token;
