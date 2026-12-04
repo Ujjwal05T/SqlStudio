@@ -21,7 +21,8 @@ public sealed record ThemePalette(
     string OnAccent,
     string Danger,
     string Success,
-    string Warn);
+    string Warn,
+    Services.EditorColors? Editor = null); // exact editor colours for a theme that copies another app; null derives them from the palette
 
 /// <summary>
 /// Midnight and Daylight are this app's own. The rest follow well-known community palettes (Catppuccin, Tokyo Night,
@@ -36,6 +37,12 @@ public static class AppThemes
 {
     public static readonly IReadOnlyList<ThemePalette> All =
     [
+        // SSMS's default (Blue) theme: white editor, blue keywords, red strings, green comments, magenta system functions, grey operators.
+        // Editor colours are SSMS's own, so they are fixed instead of derived (they trade some contrast for fidelity, as SSMS does).
+        new("ssms", "SSMS Default", false, "#CFD6E5", "#EEF0F8", "#FFFFFF", "#DDE3F2", "#B7C1DA", "#1E1E1E", "#4E5565",
+            "#0B5CAD", "#0B5CAD", "#094A8C", "#FFFFFF", "#C62F2F", "#16794B", "#9A6700",
+            new Services.EditorColors("#FFFFFF", "#000000", "#ADD6FF", "#2B91AF", "#008000", "#0000FF", "#FF0000", "#000000",
+                "#FF00FF", "#0000FF", "#000000", "#808080", "#008000", "#800000")),
         new("midnight", "Midnight", true, "#0E1116", "#151921", "#1C222D", "#252C39", "#2B3341", "#E6EAF2", "#8F99AB",
             "#6AA0FF", "#2F6FED", "#1F5BD6", "#FFFFFF", "#FF7B7B", "#3DD68C", "#E5A93D"),
         new("mocha", "Catppuccin Mocha", true, "#11111B", "#1E1E2E", "#313244", "#45475A", "#45475A", "#CDD6F4", "#A6ADC8",
@@ -89,7 +96,7 @@ public static class AppThemes
             "#AE2A3F", "#AE2A3F", "#962236", "#FFFFFF", "#B33A18", "#2F7A47", "#8F5E0A"),
     ];
 
-    public static ThemePalette Default => All[0];
+    public static ThemePalette Default => All.First(t => t.Id == "midnight"); // the app default stays Midnight although SSMS Default is listed first
 
     public static ThemePalette ById(string? id) => All.FirstOrDefault(t => t.Id == id) ?? Default;
 }

@@ -38,7 +38,6 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.1.5" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.5" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.5" />
-    <PackageReference Include="AvaloniaEdit.TextMate" Version="12.0.0" />
     <!-- Developer tools (adds a button to the title bar in Debug). Left out on Windows, where that button crowds the window buttons; kept on macOS and Linux. -->
     <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
       <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
