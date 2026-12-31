@@ -17,11 +17,15 @@ public sealed partial class SchemaCache : ISchemaSource
     public SchemaCache(ServerSession session) => _session = session;
 
     public Task<DbObjects> GetObjectsAsync(string database) =>
-        Cached(_objects, database, () => _session.UseAsync(c => CatalogService.ListSchemaAsync(c, database)));
+        Cached(_objects, database, () => _session.Profile.IsPostgres
+            ? PostgresDb.ListSchemaAsync(_session.Profile, _session.Credentials, database)
+            : _session.UseAsync(c => CatalogService.ListSchemaAsync(c, database)));
 
     public Task<IReadOnlyList<ColumnInfo>> GetColumnsAsync(string database, string schema, string name) =>
         Cached(_columns, $"{database}\u0001{schema}\u0001{name}",
-            async () => (IReadOnlyList<ColumnInfo>)await _session.UseAsync(c => CatalogService.ListColumnsAsync(c, database, new SchemaObject(schema, name))));
+            async () => (IReadOnlyList<ColumnInfo>)(_session.Profile.IsPostgres
+                ? await PostgresDb.ListColumnsAsync(_session.Profile, _session.Credentials, database, new SchemaObject(schema, name))
+                : await _session.UseAsync(c => CatalogService.ListColumnsAsync(c, database, new SchemaObject(schema, name)))));
 
     public Task<IReadOnlyList<string>> GetDatabasesAsync()
     {
@@ -31,6 +35,7 @@ public sealed partial class SchemaCache : ISchemaSource
     }
 
     async Task<IReadOnlyList<string>> LoadDatabasesAsync() =>
+        _session.Profile.IsPostgres ? [] : // a PostgreSQL query can't reach into another database
         (await _session.UseAsync(CatalogService.ListDatabasesAsync)).Where(d => d.IsOnline).Select(d => d.Name).ToList();
 
     /// <summary>Forget one database's objects and columns, e.g. after a table was created or dropped.</summary>

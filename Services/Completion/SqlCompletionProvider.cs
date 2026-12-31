@@ -39,8 +39,18 @@ public sealed class SqlCompletionProvider
 {
     const int MaxItems = 300;
     readonly ISchemaSource _source;
+    readonly bool _postgres;
 
-    public SqlCompletionProvider(ISchemaSource source) => _source = source;
+    public SqlCompletionProvider(ISchemaSource source, bool postgres = false)
+    {
+        _source = source;
+        _postgres = postgres;
+    }
+
+    string Quote(string name) => _postgres ? SqlKeywords.QuotePostgres(name) : SqlKeywords.Quote(name);
+
+    /// <summary>The schema whose names need no prefix.</summary>
+    string DefaultSchema => _postgres ? "public" : "dbo";
 
     /// <param name="manual">True when the user asked for suggestions (Ctrl+Space): offer them even with nothing typed yet.</param>
     public async Task<CompletionResult?> GetAsync(string text, int caret, string? database, bool manual)
@@ -56,6 +66,15 @@ public sealed class SqlCompletionProvider
             if (ctx.Prefix.Length < needed)
                 return null;
         }
+
+        // A half-typed "Name is replaced along with its quote, the way [Name is.
+        if (_postgres && ctx.ReplaceStart > 0 && text[ctx.ReplaceStart - 1] == '"')
+            ctx = ctx with
+            {
+                ReplaceStart = ctx.ReplaceStart - 1,
+                InBracket = true,
+                ExtendAfter = caret < text.Length && text[caret] == '"' ? 1 : 0,
+            };
 
         List<CompletionItem> items;
         try
@@ -125,7 +144,7 @@ public sealed class SqlCompletionProvider
         {
             case CompletionKind.Databases:
                 foreach (var db in await _source.GetDatabasesAsync())
-                    items.Add(new CompletionItem(db, SqlKeywords.Quote(db), ItemKind.Database, "database", 0));
+                    items.Add(new CompletionItem(db, Quote(db), ItemKind.Database, "database", 0));
                 break;
 
             case CompletionKind.Objects:
@@ -156,24 +175,26 @@ public sealed class SqlCompletionProvider
         return items;
     }
 
-    static void AddWords(List<CompletionItem> items, IEnumerable<string> words, ItemKind kind, string? detail, int rank)
+    void AddWords(List<CompletionItem> items, IEnumerable<string> words, ItemKind kind, string? detail, int rank)
     {
+        if (_postgres)
+            return; // these lists are SQL Server's
         foreach (var w in words)
             items.Add(new CompletionItem(w, w, kind, detail, rank));
     }
 
-    static void AddObjects(List<CompletionItem> items, DbObjects db, Func<DbObject, bool> include, bool withSchemas)
+    void AddObjects(List<CompletionItem> items, DbObjects db, Func<DbObject, bool> include, bool withSchemas)
     {
         if (withSchemas)
-            foreach (var schema in db.Schemas.Where(s => !s.Equals("dbo", StringComparison.OrdinalIgnoreCase)))
-                items.Add(new CompletionItem(schema, SqlKeywords.Quote(schema) + ".", ItemKind.Schema, "schema", 3));
+            foreach (var schema in db.Schemas.Where(s => !s.Equals(DefaultSchema, StringComparison.OrdinalIgnoreCase)))
+                items.Add(new CompletionItem(schema, Quote(schema) + ".", ItemKind.Schema, "schema", 3));
 
         foreach (var o in db.Objects.Where(include))
         {
-            // dbo objects are inserted bare, like SSMS; anything else keeps its schema so the name is unambiguous
-            var dbo = o.Schema.Equals("dbo", StringComparison.OrdinalIgnoreCase);
+            // default-schema objects are inserted bare, like SSMS; anything else keeps its schema so the name is unambiguous
+            var dbo = o.Schema.Equals(DefaultSchema, StringComparison.OrdinalIgnoreCase);
             var label = dbo ? o.Name : $"{o.Schema}.{o.Name}";
-            var insert = dbo ? SqlKeywords.Quote(o.Name) : $"{SqlKeywords.Quote(o.Schema)}.{SqlKeywords.Quote(o.Name)}";
+            var insert = dbo ? Quote(o.Name) : $"{Quote(o.Schema)}.{Quote(o.Name)}";
             items.Add(new CompletionItem(label, insert, o.Kind, Describe(o), o.Kind == ItemKind.Table ? 0 : 1));
         }
     }
@@ -212,7 +233,7 @@ public sealed class SqlCompletionProvider
             if (schema is not null)
             {
                 foreach (var o in objects.Objects.Where(o => o.Schema.Equals(schema, StringComparison.OrdinalIgnoreCase)))
-                    items.Add(new CompletionItem(o.Name, SqlKeywords.Quote(o.Name), o.Kind, Describe(o), o.Kind == ItemKind.Table ? 0 : 1));
+                    items.Add(new CompletionItem(o.Name, Quote(o.Name), o.Kind, Describe(o), o.Kind == ItemKind.Table ? 0 : 1));
                 return;
             }
 
@@ -221,7 +242,7 @@ public sealed class SqlCompletionProvider
             {
                 var other = await _source.GetObjectsAsync(q[0]);
                 foreach (var s in other.Schemas)
-                    items.Add(new CompletionItem(s, SqlKeywords.Quote(s), ItemKind.Schema, "schema", 0));
+                    items.Add(new CompletionItem(s, Quote(s), ItemKind.Schema, "schema", 0));
             }
             return;
         }
@@ -239,7 +260,7 @@ public sealed class SqlCompletionProvider
             // database.schema.  ->  objects in that schema of the other database
             var otherObjects = await _source.GetObjectsAsync(q[0]);
             foreach (var x in otherObjects.Objects.Where(x => x.Schema.Equals(q[1], StringComparison.OrdinalIgnoreCase)))
-                items.Add(new CompletionItem(x.Name, SqlKeywords.Quote(x.Name), x.Kind, Describe(x), x.Kind == ItemKind.Table ? 0 : 1));
+                items.Add(new CompletionItem(x.Name, Quote(x.Name), x.Kind, Describe(x), x.Kind == ItemKind.Table ? 0 : 1));
             return;
         }
 
@@ -267,17 +288,17 @@ public sealed class SqlCompletionProvider
                 // a column present in several joined tables is offered once per table, with the table's name to tell them apart
                 if (many && !seen.Add($"{shown}.{c.Name}") || !many && !seen.Add(c.Name))
                     continue;
-                items.Add(new CompletionItem(c.Name, SqlKeywords.Quote(c.Name), ItemKind.Column, detail + (c.Nullable ? ", null" : ""), 0));
+                items.Add(new CompletionItem(c.Name, Quote(c.Name), ItemKind.Column, detail + (c.Nullable ? ", null" : ""), 0));
             }
         }
     }
 
-    /// <summary>Finds the real table behind a reference. With no schema given, dbo wins, like SQL Server's own lookup.</summary>
-    static DbObject? FindObject(DbObjects db, TableRef table)
+    /// <summary>Finds the real table behind a reference. With no schema given, the default schema wins, like the server's own lookup.</summary>
+    DbObject? FindObject(DbObjects db, TableRef table)
     {
         var candidates = db.Objects.Where(o => o.IsTableLike && o.Name.Equals(table.Name, StringComparison.OrdinalIgnoreCase));
         if (table.Schema is not null)
             return candidates.FirstOrDefault(o => o.Schema.Equals(table.Schema, StringComparison.OrdinalIgnoreCase));
-        return candidates.OrderBy(o => o.Schema.Equals("dbo", StringComparison.OrdinalIgnoreCase) ? 0 : 1).FirstOrDefault();
+        return candidates.OrderBy(o => o.Schema.Equals(DefaultSchema, StringComparison.OrdinalIgnoreCase) ? 0 : 1).FirstOrDefault();
     }
 }

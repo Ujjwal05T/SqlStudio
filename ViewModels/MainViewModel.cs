@@ -444,7 +444,7 @@ public partial class MainViewModel : ViewModelBase
     public void SelectTop(ExplorerNode node)
     {
         if (node.Object is { } obj)
-            OpenQuery(node.Profile, node.Database, $"SELECT TOP (1000) *\nFROM {obj.FullName};", run: true);
+            OpenQuery(node.Profile, node.Database, node.Profile.IsPostgres ? PostgresDb.SelectTop(obj) : $"SELECT TOP (1000) *\nFROM {obj.FullName};", run: true);
     }
 
     void ApplyTheme(ThemePalette palette)

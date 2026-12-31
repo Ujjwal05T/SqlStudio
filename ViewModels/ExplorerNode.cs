@@ -71,7 +71,7 @@ public sealed partial class ExplorerNode : ViewModelBase
     public void NoteChanged() => OnPropertyChanged(nameof(HasNote));
     public bool IsManaged => Profile.IsManaged;
     public bool CanEditServer => IsServer && !IsManaged && !DirectLocked;
-    public bool CanNote => !IsManaged && ((Kind == NodeKind.Database && Info is { IsOnline: true }) || Kind == NodeKind.Table);
+    public bool CanNote => !IsManaged && !Profile.IsPostgres && ((Kind == NodeKind.Database && Info is { IsOnline: true }) || Kind == NodeKind.Table);
     /// <summary>Whether any query tab on the same server is connected. Set by the app, which owns the tabs.</summary>
     public static Func<Guid, bool>? TabConnected { get; set; }
 
@@ -100,10 +100,11 @@ public sealed partial class ExplorerNode : ViewModelBase
     public bool CanRefresh => _loader is not null;
     public bool CanNewQuery => Kind is NodeKind.Server or NodeKind.Database;
     public bool CanBackup => !IsManaged && Kind == NodeKind.Database && Info is { IsOnline: true } && Database != "tempdb";
-    public bool CanCompare => !IsManaged && (Kind == NodeKind.Server || (Kind == NodeKind.Database && Info is { IsOnline: true }));
+    public bool CanCompare => !IsManaged && !Profile.IsPostgres && (Kind == NodeKind.Server || (Kind == NodeKind.Database && Info is { IsOnline: true }));
+    public bool CanMigrate => CanCompare && !(Kind == NodeKind.Database && Info is { IsSystem: true });
     public bool CanDiagram => Kind == NodeKind.Database && Info is { IsOnline: true } && Database != "tempdb";
-    public bool CanDependencies => CanDiagram || Kind is NodeKind.Table or NodeKind.View or NodeKind.Procedure or NodeKind.Function;
-    public bool CanRestore => !IsManaged && (Kind == NodeKind.Server || (Kind == NodeKind.Database && Info is { IsSystem: false }));
+    public bool CanDependencies => !Profile.IsPostgres && (CanDiagram || Kind is NodeKind.Table or NodeKind.View or NodeKind.Procedure or NodeKind.Function);
+    public bool CanRestore => !IsManaged && !Profile.IsPostgres && (Kind == NodeKind.Server || (Kind == NodeKind.Database && Info is { IsSystem: false }));
 
     /// <summary>A personal server while personal connections are locked: shown disabled, with the reason. Set by the app.</summary>
     [ObservableProperty]
@@ -221,7 +222,7 @@ public sealed partial class ExplorerNode : ViewModelBase
     public static ExplorerNode ForServer(ServerSession session)
     {
         var node = new ExplorerNode(NodeKind.Server, session.Profile.DisplayName, session) { IconKind = "server", Detail = session.Profile.Server }
-            .WithLoader(() => LoadDatabasesAsync(session));
+            .WithLoader(() => session.Profile.IsPostgres ? LoadPostgresDatabasesAsync(session) : LoadDatabasesAsync(session));
         session.ConnectionChanged += () => Dispatcher.UIThread.Post(node.ConnectionChanged);
         return node;
     }
@@ -247,6 +248,17 @@ public sealed partial class ExplorerNode : ViewModelBase
         return nodes;
     }
 
+    /// <summary>PostgreSQL shows the basics: tables, views and their columns.</summary>
+    static async Task<List<ExplorerNode>> LoadPostgresDatabasesAsync(ServerSession session) =>
+        (await PostgresDb.ListDatabasesAsync(session.Profile, session.Credentials, CancellationToken.None))
+            .Select(name => new ExplorerNode(NodeKind.Database, name, session) { Database = name, IconKind = "database" }
+                .WithLoader(() => Task.FromResult(new List<ExplorerNode>
+                {
+                    Folder(session, name, "Tables", ObjectKind.Table),
+                    Folder(session, name, "Views", ObjectKind.View),
+                })))
+            .ToList();
+
     static ExplorerNode ForDatabase(ServerSession session, DatabaseInfo db)
     {
         var node = new ExplorerNode(NodeKind.Database, db.Name, session)
@@ -271,7 +283,9 @@ public sealed partial class ExplorerNode : ViewModelBase
         new ExplorerNode(NodeKind.Folder, title, session) { Database = database, IconKind = "folder" }
             .WithLoader(async () =>
             {
-                var objects = await session.UseAsync(c => CatalogService.ListObjectsAsync(c, database, kind));
+                var objects = session.Profile.IsPostgres
+                    ? await PostgresDb.ListObjectsAsync(session.Profile, session.Credentials, database, kind)
+                    : await session.UseAsync(c => CatalogService.ListObjectsAsync(c, database, kind));
                 return objects.Select(o => ForObject(session, database, o, kind)).ToList();
             });
 
@@ -288,7 +302,9 @@ public sealed partial class ExplorerNode : ViewModelBase
         return kind is ObjectKind.Table or ObjectKind.View
             ? node.WithLoader(async () =>
             {
-                var columns = await session.UseAsync(c => CatalogService.ListColumnsAsync(c, database, obj));
+                var columns = session.Profile.IsPostgres
+                    ? await PostgresDb.ListColumnsAsync(session.Profile, session.Credentials, database, obj)
+                    : await session.UseAsync(c => CatalogService.ListColumnsAsync(c, database, obj));
                 return columns.Select(col => new ExplorerNode(NodeKind.Column, col.Name, session)
                 {
                     Database = database,

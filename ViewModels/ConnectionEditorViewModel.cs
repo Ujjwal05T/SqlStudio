@@ -1,12 +1,16 @@
+using System.Data.Common;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.SqlClient;
+using Npgsql;
 using SqlStudio.Models;
 using SqlStudio.Services;
 
 namespace SqlStudio.ViewModels;
 
 public sealed record AuthChoice(AuthMode Mode, string Label);
+
+public sealed record EngineChoice(DatabaseEngine Value, string Label);
 
 public sealed record EnvironmentChoice(ServerEnvironment Value, string Label);
 
@@ -24,6 +28,7 @@ public sealed partial class ConnectionEditorViewModel : ViewModelBase
         _id = p.Id;
         Name = p.Name;
         Server = p.Server;
+        SelectedEngine = EngineChoices.First(c => c.Value == p.Engine);
         SelectedAuth = AuthChoices.First(c => c.Mode == p.Auth);
         Username = p.Username;
         DefaultDatabase = p.DefaultDatabase ?? "";
@@ -31,6 +36,20 @@ public sealed partial class ConnectionEditorViewModel : ViewModelBase
         TrustServerCertificate = p.TrustServerCertificate;
         SelectedEnvironment = EnvironmentChoices.First(c => c.Value == p.Environment);
     }
+
+    public IReadOnlyList<EngineChoice> EngineChoices { get; } =
+    [
+        new(DatabaseEngine.SqlServer, "SQL Server"),
+        new(DatabaseEngine.PostgreSql, "PostgreSQL"),
+    ];
+
+    bool IsPostgres => SelectedEngine.Value == DatabaseEngine.PostgreSql;
+    public bool ShowAuth => !IsPostgres; // PostgreSQL is username and password only
+    public string ServerPlaceholder => IsPostgres ? "myserver.example.com:5432" : "myserver.example.com,1433";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAuth), nameof(ShowPassword), nameof(ServerPlaceholder))]
+    public partial EngineChoice SelectedEngine { get; set; }
 
     public IReadOnlyList<AuthChoice> AuthChoices { get; } =
     [
@@ -62,7 +81,7 @@ public sealed partial class ConnectionEditorViewModel : ViewModelBase
     [ObservableProperty] public partial bool TestSucceeded { get; set; }
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(TestCommand))] public partial bool IsTesting { get; set; }
 
-    public bool ShowPassword => SelectedAuth.Mode == AuthMode.SqlLogin;
+    public bool ShowPassword => IsPostgres || SelectedAuth.Mode == AuthMode.SqlLogin;
     public bool CanSave => !string.IsNullOrWhiteSpace(Server);
 
     public ConnectionProfile ToProfile() => new()
@@ -70,7 +89,8 @@ public sealed partial class ConnectionEditorViewModel : ViewModelBase
         Id = _id,
         Name = Name.Trim(),
         Server = Server.Trim(),
-        Auth = SelectedAuth.Mode,
+        Engine = SelectedEngine.Value,
+        Auth = IsPostgres ? AuthMode.SqlLogin : SelectedAuth.Mode,
         Username = Username.Trim(),
         DefaultDatabase = string.IsNullOrWhiteSpace(DefaultDatabase) ? null : DefaultDatabase.Trim(),
         Encrypt = Encrypt,
@@ -91,9 +111,11 @@ public sealed partial class ConnectionEditorViewModel : ViewModelBase
             var profile = ToProfile();
             DirectConnectionGate.Require(profile, _credentials);
             var password = Password.Length > 0 ? Password : await Task.Run(() => _credentials.Get(_id));
-            await using var connection = new SqlConnection(ConnectionFactory.BuildConnectionString(profile, password));
+            await using DbConnection connection = profile.IsPostgres
+                ? new NpgsqlConnection(PostgresDb.BuildConnectionString(profile, password))
+                : new SqlConnection(ConnectionFactory.BuildConnectionString(profile, password));
             await connection.OpenAsync();
-            TestResult = $"Connected to SQL Server {connection.ServerVersion}";
+            TestResult = $"Connected to {(profile.IsPostgres ? "PostgreSQL" : "SQL Server")} {connection.ServerVersion}";
             TestSucceeded = true;
         }
         catch (Exception ex)

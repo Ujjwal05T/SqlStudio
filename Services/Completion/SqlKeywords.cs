@@ -44,4 +44,18 @@ public static class SqlKeywords
         || Reserved.Contains(name);
 
     public static string Quote(string name) => NeedsBrackets(name) ? "[" + name.Replace("]", "]]") + "]" : name;
+
+    static readonly HashSet<string> PostgresOnlyReserved = new(
+        ["ANALYSE", "ANALYZE", "ARRAY", "BOTH", "CAST", "COLLATE", "CURRENT_DATE", "CURRENT_TIME", "CURRENT_USER", "DO", "FALSE",
+         "FOR", "LATERAL", "LEADING", "LIMIT", "ONLY", "RETURNING", "TRAILING", "TRUE", "VARIADIC", "WINDOW"],
+        StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>PostgreSQL folds bare names to lower case, so anything with a capital must be double-quoted too.</summary>
+    public static string QuotePostgres(string name)
+    {
+        var bare = name.Length > 0 && (char.IsLower(name[0]) || name[0] == '_')
+            && name.All(c => char.IsLower(c) || char.IsDigit(c) || c is '_' or '$')
+            && !Reserved.Contains(name) && !PostgresOnlyReserved.Contains(name);
+        return bare ? name : "\"" + name.Replace("\"", "\"\"") + "\"";
+    }
 }

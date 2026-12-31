@@ -34,10 +34,13 @@ public sealed class ServerSession : IDisposable
     /// <summary>Raised after the connection opens or is closed on purpose, so the sidebar can show it.</summary>
     public event Action? ConnectionChanged;
 
-    public static async Task<SqlConnection> OpenAsync(
+    /// <summary>The connection string with its password, for libraries that open their own connections. Gated like <see cref="OpenAsync"/>.</summary>
+    public static async Task<string> ConnectionStringAsync(
         ConnectionProfile profile, ICredentialStore credentials, string? database, CancellationToken ct = default)
     {
         DirectConnectionGate.Require(profile, credentials); // before anything else: no password lookup, no connection attempt
+        if (profile.IsPostgres) // the one stop for every SQL Server feature
+            throw new NotSupportedException("This isn't available for PostgreSQL servers.");
         string? password = null;
         if (profile.NeedsPassword)
         {
@@ -48,7 +51,13 @@ public sealed class ServerSession : IDisposable
                     : "No saved password for this server. Edit the connection and enter it again.");
         }
 
-        var connection = new SqlConnection(ConnectionFactory.BuildConnectionString(profile, password, database));
+        return ConnectionFactory.BuildConnectionString(profile, password, database);
+    }
+
+    public static async Task<SqlConnection> OpenAsync(
+        ConnectionProfile profile, ICredentialStore credentials, string? database, CancellationToken ct = default)
+    {
+        var connection = new SqlConnection(await ConnectionStringAsync(profile, credentials, database, ct));
         try
         {
             await connection.OpenAsync(ct);

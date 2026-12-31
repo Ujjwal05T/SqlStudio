@@ -10,6 +10,12 @@ public enum ServerEnvironment
     Production,
 }
 
+public enum DatabaseEngine
+{
+    SqlServer,
+    PostgreSql,
+}
+
 public enum AuthMode
 {
     SqlLogin,
@@ -24,6 +30,10 @@ public sealed class ConnectionProfile
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
     public string Server { get; set; } = "";
+    public DatabaseEngine Engine { get; set; }
+
+    [JsonIgnore]
+    public bool IsPostgres => Engine == DatabaseEngine.PostgreSql;
     public AuthMode Auth { get; set; } = AuthMode.SqlLogin;
     public string Username { get; set; } = "";
     public string? DefaultDatabase { get; set; }

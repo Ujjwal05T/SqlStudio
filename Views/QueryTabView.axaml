@@ -27,7 +27,7 @@
                                 <TextBlock Text="Stop" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="PlanButton" Classes="ghost" Padding="12,7" AutomationProperties.Name="Execution plan"
+                        <Button x:Name="PlanButton" IsVisible="{Binding SupportsPlans}" Classes="ghost" Padding="12,7" AutomationProperties.Name="Execution plan"
                                 ToolTip.Tip="See how SQL Server runs this query, and which steps cost the most">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <v:Icon Kind="plan" Width="14" Height="14" VerticalAlignment="Center" Stroke="{DynamicResource AccentBrush}" />

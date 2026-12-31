@@ -80,6 +80,7 @@ public sealed class ClaudeAccess : IMcpDatabases, IDisposable
     /// <summary>Servers default to allowed when tagged Development or Staging and not allowed otherwise, until the user decides.</summary>
     public bool IsAllowed(ConnectionProfile profile) =>
         !profile.IsManaged && // company servers are locked out of Claude access, whatever the settings file says
+        !profile.IsPostgres && // Claude's tools speak SQL Server only
         Load().Allow.TryGetValue(profile.Id.ToString(), out var chosen)
             ? chosen
             : profile.Environment is ServerEnvironment.Development or ServerEnvironment.Staging;
@@ -136,7 +137,7 @@ public sealed class ClaudeAccess : IMcpDatabases, IDisposable
             Activity.RemoveAt(Activity.Count - 1);
     }
 
-    IReadOnlyList<ConnectionProfile> IMcpDatabases.Allowed() => _profiles().Where(p => !p.IsManaged && IsAllowed(p) && DirectConnectionGate.Allows(p, _credentials)).ToList(); // none while personal connections are locked
+    IReadOnlyList<ConnectionProfile> IMcpDatabases.Allowed() => _profiles().Where(p => !p.IsManaged && !p.IsPostgres && IsAllowed(p) && DirectConnectionGate.Allows(p, _credentials)).ToList(); // none while personal connections are locked
 
     Task<SqlConnection> IMcpDatabases.OpenAsync(ConnectionProfile profile, string? database, CancellationToken ct) =>
         profile.IsManaged

@@ -251,6 +251,19 @@ public partial class MainWindow : Window
         new SchemaCompareWindow { DataContext = vm }.Show(this);
     }
 
+    void OnNodeMigrate(object? sender, RoutedEventArgs e)
+    {
+        if (NodeOf(sender) is not { CanMigrate: true } node)
+            return;
+        var vm = new MigrateViewModel(Vm.Profiles.ToList(), Vm.Credentials, node.Profile, node.Database);
+        vm.Finished = async target =>
+        {
+            if (Vm.Servers.FirstOrDefault(n => n.Profile.Id == target.Id) is { } server)
+                await server.RefreshAsync();
+        };
+        new MigrateWindow { DataContext = vm }.Show(this);
+    }
+
     async void OnNodeRestore(object? sender, RoutedEventArgs e)
     {
         if (NodeOf(sender) is { } node)
@@ -271,6 +284,10 @@ public partial class MainWindow : Window
     /// <summary>The server the user is pointing at, or the first one when nothing is selected.</summary>
     ExplorerNode? TargetServer() =>
         Vm.SelectedNode is { Session: not null, IsManaged: false } selected ? selected : Vm.Servers.FirstOrDefault();
+
+    /// <summary>Restore is SQL Server only.</summary>
+    ExplorerNode? RestoreServer() =>
+        TargetServer() is { Profile.IsPostgres: false } node ? node : Vm.Servers.FirstOrDefault(n => !n.Profile.IsPostgres);
 
     void OnCompanySignIn(object? sender, RoutedEventArgs e) =>
         new CompanySignInWindow { DataContext = Vm.CreateCompanySignIn() }.Show(this);
@@ -297,7 +314,7 @@ public partial class MainWindow : Window
 
     async void OnHomeRestore(object? sender, RoutedEventArgs e)
     {
-        if (TargetServer() is { } node)
+        if (RestoreServer() is { } node)
             await ShowRestoreAsync(node);
         else
             await NeedServerAsync();

@@ -11,14 +11,22 @@
         <TextBlock Text="{Binding Heading}" FontSize="18" FontWeight="SemiBold" />
 
         <StackPanel Spacing="4">
+            <TextBlock Classes="muted" Text="Type" />
+            <ComboBox ItemsSource="{Binding EngineChoices}" SelectedItem="{Binding SelectedEngine}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EngineChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </StackPanel>
+        <StackPanel Spacing="4">
             <TextBlock Classes="muted" Text="Name (shown in the sidebar)" />
             <TextBox Text="{Binding Name}" PlaceholderText="e.g. Production – Sales" />
         </StackPanel>
         <StackPanel Spacing="4">
             <TextBlock Classes="muted" Text="Server address" />
-            <TextBox Text="{Binding Server}" PlaceholderText="myserver.example.com,1433" />
+            <TextBox Text="{Binding Server}" PlaceholderText="{Binding ServerPlaceholder}" />
         </StackPanel>
-        <StackPanel Spacing="4">
+        <StackPanel Spacing="4" IsVisible="{Binding ShowAuth}">
             <TextBlock Classes="muted" Text="Authentication" />
             <ComboBox ItemsSource="{Binding AuthChoices}" SelectedItem="{Binding SelectedAuth}" HorizontalAlignment="Stretch">
                 <ComboBox.ItemTemplate>

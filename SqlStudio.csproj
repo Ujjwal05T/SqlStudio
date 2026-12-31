@@ -27,6 +27,7 @@
     <AvaloniaResource Include="Assets\**" />
     <!-- The full-size source artwork and the macOS icon file are for packaging, not for embedding in the app -->
     <AvaloniaResource Remove="Assets\Glossy SQL Database Terminal Icon.png" />
+    <AvaloniaResource Remove="Assets\Crimson Database Query Editor Icon.png" />
     <AvaloniaResource Remove="Assets\AppIcon.icns" />
     <AvaloniaResource Remove="Assets\AppIcon.ico" />
   </ItemGroup>
@@ -45,8 +46,10 @@
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
+    <PackageReference Include="Microsoft.SqlServer.DacFx" Version="170.6.60" />
     <PackageReference Include="Microsoft.SqlServer.SqlManagementObjects" Version="181.37.1" />
-    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="180.140.0" />
+    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="180.154.0" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.14" />
   </ItemGroup>

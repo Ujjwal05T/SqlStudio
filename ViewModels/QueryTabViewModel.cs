@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
+using System.Data.Common;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.SqlClient;
+using Npgsql;
 using SqlStudio.Models;
 using SqlStudio.Services;
 using SqlStudio.Services.Company;
@@ -24,7 +26,7 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
     readonly IQueryAuditor? _auditor;
     readonly ServerSession _metadata;
     readonly bool _ownsMetadata;
-    SqlConnection? _connection;
+    DbConnection? _connection;
     CancellationTokenSource? _cts;
     Task? _connecting;
     bool _syncingDatabase;
@@ -40,7 +42,7 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
         _metadata = metadata ?? new ServerSession(profile, credentials);
         Completion = new SqlCompletionProvider(_profile.Managed is { } access
             ? new RestrictedSchemaSource(_metadata.Schema, access)
-            : _metadata.Schema);
+            : _metadata.Schema, _profile.IsPostgres);
         Title = title;
         Panels = [_messages];
         SelectedPanel = _messages;
@@ -108,7 +110,9 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
 
     /// <summary>Suggestions for the text at the caret, using whichever database this tab is currently in.</summary>
     public Task<CompletionResult?> GetCompletionAsync(string text, int caret, bool manual) =>
-        Completion.GetAsync(text, caret, SelectedDatabase ?? _profile.DefaultDatabase, manual);
+        Completion.GetAsync(text, caret, SelectedDatabase ?? _profile.DefaultDatabase ?? (_profile.IsPostgres ? "postgres" : null), manual);
+
+    public bool SupportsPlans => !_profile.IsPostgres;
 
     [ObservableProperty]
     public partial string Title { get; set; }
@@ -207,7 +211,9 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
         {
             _connection?.Dispose();
             _connection = null;
-            var connection = await ServerSession.OpenAsync(_profile, _credentials, SelectedDatabase);
+            DbConnection connection = _profile.IsPostgres
+                ? await PostgresDb.OpenAsync(_profile, _credentials, SelectedDatabase)
+                : await ServerSession.OpenAsync(_profile, _credentials, SelectedDatabase);
             if (epoch != _epoch)
             {
                 await connection.DisposeAsync(); // disconnected while this was opening
@@ -217,7 +223,7 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
 
             Status = ConnectionStatus.Connected;
             _auditor?.Connected(_profile, connection.Database);
-            ConnectionText = $"{_profile.DisplayName} · SQL Server {connection.ServerVersion}";
+            ConnectionText = $"{_profile.DisplayName} · {(_profile.IsPostgres ? "PostgreSQL" : "SQL Server")} {connection.ServerVersion}";
             _ = LoadDatabaseListAsync(epoch); // the editor is usable now; the dropdown fills in when it arrives
         }
         catch (Exception ex)
@@ -237,6 +243,13 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
     {
         try
         {
+            if (_profile.IsPostgres)
+            {
+                var names = await PostgresDb.ListDatabasesAsync(_profile, _credentials, CancellationToken.None);
+                if (epoch == _epoch)
+                    ShowDatabases(names, _connection?.Database ?? SelectedDatabase);
+                return;
+            }
             await using var master = await ServerSession.OpenAsync(_profile, _credentials, "master");
             var databases = await LoadDatabasesAsync(master);
             if (_profile.Managed is not null)
@@ -288,16 +301,17 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
     }
 
     bool CanExecute() => !IsExecuting;
+    bool CanShowPlan() => !IsExecuting && SupportsPlans;
 
     [RelayCommand(CanExecute = nameof(CanExecute))]
     Task ExecuteAsync() => RunAsync(PlanMode.None);
 
     /// <summary>Asks the server how it would run the script, without running it.</summary>
-    [RelayCommand(CanExecute = nameof(CanExecute))]
+    [RelayCommand(CanExecute = nameof(CanShowPlan))]
     Task ShowEstimatedPlanAsync() => RunAsync(PlanMode.Estimated);
 
     /// <summary>Runs the script and shows the plan the server really used, with real row counts.</summary>
-    [RelayCommand(CanExecute = nameof(CanExecute))]
+    [RelayCommand(CanExecute = nameof(CanShowPlan))]
     Task ShowActualPlanAsync() => RunAsync(PlanMode.Actual);
 
     async Task RunAsync(PlanMode planMode)
@@ -356,7 +370,9 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
                 return;
             }
             // Off the UI thread: row reading must not run on the UI synchronization context.
-            var summary = await Task.Run(() => QueryExecutor.ExecuteAsync(connection, script, this, RowLimit, ct, planMode));
+            var summary = await Task.Run(() => connection is NpgsqlConnection postgres
+                ? PostgresDb.ExecuteAsync(postgres, script, this, RowLimit, ct)
+                : QueryExecutor.ExecuteAsync((SqlConnection)connection, script, this, RowLimit, ct, planMode));
 
             if (_profile.Managed is { } access && !access.CanUse(connection.Database))
             {
@@ -453,10 +469,17 @@ public sealed partial class QueryTabViewModel : ViewModelBase, IQuerySink, IDisp
         }
         if (_connection is not { State: System.Data.ConnectionState.Open } connection)
             return;
+        if (_profile.IsPostgres)
+        {
+            // A PostgreSQL session belongs to one database, so picking another means a new session.
+            Disconnect();
+            _ = ConnectAsync();
+            return;
+        }
         _ = ChangeDatabaseAsync(connection, value);
     }
 
-    async Task ChangeDatabaseAsync(SqlConnection connection, string database)
+    async Task ChangeDatabaseAsync(DbConnection connection, string database)
     {
         try
         {

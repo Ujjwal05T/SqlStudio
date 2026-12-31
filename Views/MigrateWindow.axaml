@@ -1,0 +1,72 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:SqlStudio.ViewModels"
+        xmlns:m="using:SqlStudio.Models"
+        x:Class="SqlStudio.Views.MigrateWindow"
+        x:DataType="vm:MigrateViewModel"
+        Title="Migrate database" Width="700" SizeToContent="Height" MaxHeight="900" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+
+    <ScrollViewer>
+        <StackPanel Margin="26" Spacing="14">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Migrate a database" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="Copies structure and data by way of a temporary file on this computer, which is deleted afterwards. Server logins and jobs are not copied." />
+            </StackPanel>
+
+            <Border Classes="card" Padding="14" IsEnabled="{Binding IsIdle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="caption" Text="SOURCE" />
+                    <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SourceProfile}" HorizontalAlignment="Stretch" PlaceholderText="Server">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="m:ConnectionProfile"><TextBlock Text="{Binding DisplayName}" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <ComboBox ItemsSource="{Binding SourceDatabases}" SelectedItem="{Binding SourceDatabase}" HorizontalAlignment="Stretch" PlaceholderText="Database" />
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card" Padding="14" IsEnabled="{Binding IsIdle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="caption" Text="TARGET" />
+                    <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding TargetProfile}" HorizontalAlignment="Stretch" PlaceholderText="Server">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="m:ConnectionProfile"><TextBlock Text="{Binding DisplayName}" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <CheckBox Content="Create a new database" IsChecked="{Binding CreateNew}" />
+                    <ComboBox ItemsSource="{Binding TargetDatabases}" SelectedItem="{Binding TargetDatabase}" HorizontalAlignment="Stretch"
+                              PlaceholderText="Database" IsVisible="{Binding UseExisting}" />
+                    <TextBox Text="{Binding NewDatabaseName}" Watermark="New database name" IsVisible="{Binding CreateNew}" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="{Binding Hint}" Classes="muted" TextWrapping="Wrap"
+                       IsVisible="{Binding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+            <Border Classes="card" Padding="12" IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding StatusText}" Classes.error="{Binding LastRunFailed}" TextWrapping="Wrap" />
+                    <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
+                    <ScrollViewer MaxHeight="200">
+                        <ItemsControl ItemsSource="{Binding Log}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MessageLine">
+                                    <SelectableTextBlock Text="{Binding Text}" Classes.error="{Binding IsError}" TextWrapping="Wrap"
+                                                         FontFamily="Menlo, Monaco, Consolas, monospace" FontSize="12" Margin="0,0,0,4" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,4,0,0">
+                <Button Grid.Column="1" Content="Stop" Command="{Binding CancelCommand}" IsVisible="{Binding IsRunning}" Margin="0,0,8,0" />
+                <Button Grid.Column="2" Content="Close" Click="OnClose" Margin="0,0,8,0" />
+                <Button Grid.Column="3" Content="Migrate" Classes="primary" Command="{Binding RunCommand}" />
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

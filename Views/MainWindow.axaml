@@ -36,6 +36,7 @@
                                         <MenuItem Header="Show ER diagram…" IsVisible="{Binding CanDiagram}" Click="OnNodeDiagram" />
                                         <MenuItem Header="Notes for Claude…" IsVisible="{Binding CanNote}" Click="OnNodeNote" />
                                         <MenuItem Header="Compare schema…" IsVisible="{Binding CanCompare}" Click="OnNodeCompare" />
+                                        <MenuItem Header="Migrate database…" IsVisible="{Binding CanMigrate}" Click="OnNodeMigrate" />
                                         <MenuItem Header="Refresh" IsVisible="{Binding CanRefresh}" Click="OnNodeRefresh" />
                                         <MenuItem Header="Disconnect" IsVisible="{Binding CanDisconnect}" Click="OnNodeDisconnect" />
                                         <Separator IsVisible="{Binding CanEditServer}" />
@@ -198,6 +199,12 @@
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <v:Icon Kind="swap" Stroke="{DynamicResource AccentBrush}" />
                             <TextBlock Text="Schema Compare" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,7" Click="OnNodeMigrate" IsEnabled="{Binding SelectedNode.CanMigrate, FallbackValue=False}" ToolTip.Tip="Copy the selected database to another server or database">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <v:Icon Kind="restore" Stroke="{DynamicResource AccentBrush}" />
+                            <TextBlock Text="Migrate Database" FontSize="13" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>

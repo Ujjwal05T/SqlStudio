@@ -38,7 +38,7 @@ public sealed partial class ClaudeConnectViewModel : ViewModelBase
     {
         _access = access;
         IsEnabled = access.IsEnabled;
-        foreach (var profile in profiles ?? [])
+        foreach (var profile in (profiles ?? []).Where(p => !p.IsPostgres))
             Connections.Add(new ClaudeConnectionRow(access, profile));
         access.Changed += Refresh;
     }

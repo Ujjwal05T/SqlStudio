@@ -28,7 +28,7 @@ public sealed partial class SchemaCompareViewModel : ViewModelBase
         ConnectionProfile? sourceProfile = null, string? sourceDatabase = null)
     {
         _credentials = credentials;
-        Profiles = profiles;
+        Profiles = profiles.Where(p => !p.IsPostgres).ToList();
         SelectedFilter = Filters[0];
         _pendingSourceDatabase = sourceDatabase;
         SourceProfile = sourceProfile is null ? null : profiles.FirstOrDefault(p => p.Id == sourceProfile.Id) ?? sourceProfile;
